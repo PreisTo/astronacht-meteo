@@ -12,7 +12,7 @@ class Date:
         start_time: datetime,
         duration: timedelta | None = None,
         stop_time: datetime | None = None,
-        timezone: timezone | str = "Europe/Vienna",
+        timezone: pytz.timezone | str = "Europe/Vienna",
     ):
         # TODO: what todo if no duration or stop_time defined? Sunrise?
         self._start_time = start_time
@@ -22,7 +22,7 @@ class Date:
         if stop_time is not None:
             duration = self._stop_time - self._start_time
         self._duration = duration
-        if isinstance(timezone, timezone):
+        if isinstance(timezone, pytz.timezone):
             self._timezone = timezone
         elif isinstance(timezone, str):
             self._timezone = pytz.timezone(timezone)
