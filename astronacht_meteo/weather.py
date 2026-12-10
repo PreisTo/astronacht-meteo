@@ -18,9 +18,8 @@ class Weather:
         self._get_data_from_ensemble()
         self._date = date
         if self._date is not None:
-            dn = datetime.now()
-            dn = dn.replace(tzinfo=self._date.timezone)
-            if self._date.start_time - dn < timedelta(hours=3):
+            now = datetime.now(self._date.timezone)
+            if self._date.start_time - now < timedelta(hours=3):
                 self._nowcast = Nowcast()
                 self._get_data_from_nowcast()
 
