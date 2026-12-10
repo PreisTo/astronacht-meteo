@@ -1,5 +1,4 @@
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import datetime, timedelta, tzinfo
 
 import pytz
 
@@ -9,21 +8,28 @@ from .location import Location
 class Date:
     def __init__(
         self,
-        day: datetime,
+        day: datetime | str,
         start_time: datetime,
-        duration: Optional[timedelta] = None,
-        stop_time: Optional[datetime] = None,
-        timezone: Optional[timezone] = pytz.timezone("Europe/Vienna"),
+        duration: timedelta | None = None,
+        stop_time: datetime | None = None,
+        timezone: tzinfo | str = "Europe/Vienna",
     ):
         # TODO: what todo if no duration or stop_time defined? Sunrise?
         self._start_time = start_time
         self._day = day
-        if duration is not None:
-            self._stop_time = self._start_time + duration
+        self._stop_time = stop_time
         if stop_time is not None:
-            duration = self._stop_time - self._start_time
+            duration = stop_time - start_time
+        elif duration is not None:
+            self._stop_time = self._start_time + duration
         self._duration = duration
-        self._timezone = timezone
+        self._timezone = (
+            pytz.timezone(timezone) if isinstance(timezone, str) else timezone
+        )
+
+    @property
+    def timezone(self):
+        return self._timezone
 
     @property
     def day(self):
@@ -43,75 +49,51 @@ class Date:
 
     @classmethod
     def from_dict(cls, config_dict: dict, location: Location):
-        # TODO: this is a mess
+        timezone = pytz.timezone(config_dict.get("timezone", "Europe/Vienna"))
+        day_string = config_dict["day"]
 
-        if config_dict["day"].lower() == "today":
-            day = datetime.today().strftime("%d.%m.%Y")
-        elif config_dict["day"].lower() == "tomorrow":
-            day = (datetime.today() + timedelta(days=1)).strfimte("%d.%m.%Y")
-        else:
-            try:
-                datetime.strptime(config_dict["day"], "%d.%m.%Y")
-                day = config_dict["day"]
-            except Exception as e:
-                raise TypeError(
-                    "The day must be either today, tomorrow or a date "
-                    + "specified by dd.mm.yy"
-                ) from e
+        if day_string.lower() == "today":
+            day_string = datetime.now(timezone).strftime("%d.%m.%Y")
+        elif day_string.lower() == "tomorrow":
+            day = datetime.now(timezone).date() + timedelta(days=1)
+            day_string = day.strftime("%d.%m.%Y")
+        try:
+            day = datetime.strptime(day_string, "%d.%m.%Y").date()
+        except ValueError as e:
+            raise TypeError(
+                "The day must be either today, tomorrow or a date specified by dd.mm.yyyy"
+            ) from e
 
         if config_dict["start_time"].lower() == "earliest":
             raise NotImplementedError
-        else:
-            try:
-                datetime.strptime(config_dict["start_time"], "%H:%M")
-                start_time = config_dict["start_time"]
+        try:
+            start_clock = datetime.strptime(config_dict["start_time"], "%H:%M").time()
+        except ValueError as e:
+            raise TypeError(
+                "The start_time must be either earliest or specified by hh:mm"
+            ) from e
+        start_time = timezone.localize(datetime.combine(day, start_clock), is_dst=None)
 
-            except Exception as e:
-                raise TypeError(
-                    "The start_time must be either earliest or" + "specified by hh:mm"
-                ) from e
-
-        if "stop_time" in config_dict.keys():
+        stop_time = None
+        if "stop_time" in config_dict:
             if config_dict["stop_time"].lower() == "latest":
                 raise NotImplementedError
-            else:
-                try:
-                    datetime.strptime("%H:%M", config_dict["stop_time"])
-                    stop_time = config_dict["stop_time"]
-
-                except Exception as e:
-                    raise TypeError(
-                        "The stop_time must be either latest or" + "specified by hh:mm"
-                    ) from e
-        else:
-            stop_time = None
-
-        if "duration" in config_dict.keys():
+            try:
+                stop_clock = datetime.strptime(config_dict["stop_time"], "%H:%M").time()
+            except ValueError as e:
+                raise TypeError(
+                    "The stop_time must be either latest or specified by hh:mm"
+                ) from e
+            stop_time = timezone.localize(
+                datetime.combine(day, stop_clock), is_dst=None
+            )
+        elif "duration" in config_dict:
             duration = timedelta(minutes=float(config_dict["duration"]))
-        else:
-            duration = None
-        start_time = day + "-" + start_time
-        if stop_time is not None:
-            stop_time = day + "-" + stop_time
-            if duration is not None:
-                duration = datetime.strptime(
-                    stop_time, "%d.%m.%Y-%H:%M"
-                ) - datetime.strptime(start_time, "%d.%m.%Y-%H:%M")
-        elif duration is not None:
-            stop_time = datetime.strptime(start_time, "%d.%m.%Y-%H:%M") + duration
-        start_time = datetime.strptime(start_time, "%d.%m.%Y-%H:%M")
-
-        if "timezone" in config_dict.keys():
-            timezone = pytz.timezone(config_dict["timezone"])
-        else:
-            timezone = pytz.timezone("Europe/Vienna")
-        start_time = start_time.replace(tzinfo=timezone)
-        stop_time = stop_time.replace(tzinfo=timezone)
+            stop_time = timezone.normalize(start_time + duration)
 
         return cls(
-            day=day,
+            day=day_string,
             start_time=start_time,
             stop_time=stop_time,
-            duration=duration,
             timezone=timezone,
         )
