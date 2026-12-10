@@ -1,9 +1,9 @@
 location:
-  name: "hafelekar"
+  name: "technik"
 
 date:
   day: "today"
-  start_time: "21:00"
+  start_time: "17:30"
   duration: 150 # min
 
 
