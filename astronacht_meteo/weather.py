@@ -24,26 +24,35 @@ class Weather:
                 self._get_data_from_nowcast()
 
     def _get_data_from_ensemble(self):
-        # Use the median forecast for each parameter.
+        ensemble_parameters = {
+            "clouds": ("tcc", u.percent),
+            "pressure": ("msl", u.Pa),
+            "temperature": ("2t", u.Celsius),
+            "relative_humidity": ("2r", u.percent),
+        }
+        percentiles = (10, 50, 90)
         parameters = [
-            "tcc_p50",
-            "tcc_p10",
-            "tcc_p90",
-            "msl_p50",
-            "2t_p50",
-            "2r_p50",
-            "10u_p50",
-            "10v_p50",
+            f"{name}_p{percentile}"
+            for name, _ in ensemble_parameters.values()
+            for percentile in percentiles
         ]
+        parameters.extend(("10u_p50", "10v_p50"))
         _, data = self._ensemble.get_timeseries_data(
             parameters=parameters,
             position=f"{self._location.lat},{self._location.lon}",
         )
         assert data is not None
-        self._clouds = data["tcc_p50"] * u.percent
-        self._pressure = data["msl_p50"] * u.Pa
-        self._temperature = data["2t_p50"] * u.Celsius
-        self._relative_humidity = data["2r_p50"] * u.percent
+        self._ensemble_percentiles = {
+            parameter: np.array(
+                [data[f"{name}_p{percentile}"] for percentile in percentiles]
+            )
+            * unit
+            for parameter, (name, unit) in ensemble_parameters.items()
+        }
+        self._clouds = self._ensemble_percentiles["clouds"][1]
+        self._pressure = self._ensemble_percentiles["pressure"][1]
+        self._temperature = self._ensemble_percentiles["temperature"][1]
+        self._relative_humidity = self._ensemble_percentiles["relative_humidity"][1]
         self._dewpoint = (
             magnus_formula(self._temperature.value, self._relative_humidity.value)
             * u.Celsius
@@ -53,10 +62,6 @@ class Weather:
         self._wind = np.sqrt(
             np.power(data["10u_p50"], 2) + np.power(data["10v_p50"], 2)
         ) * u.Unit("m/s")
-        self._clouds_ensemble = (
-            np.array([data["tcc_p10"], data["tcc_p50"], data["tcc_p90"]]) * u.percent
-        )
-        self._times_ensemble = data["times"]
 
     def _get_data_from_nowcast(self):
         # clouds, surface pressure, temperature 2m, rel. humidity 2m
@@ -82,7 +87,7 @@ class Weather:
 
     @property
     def clouds_ensemble(self):
-        return self._clouds_ensemble
+        return self._ensemble_percentiles["clouds"]
 
     @property
     def relative_humidity(self):
@@ -119,11 +124,21 @@ class Weather:
     def ref_time(self):
         return self._ref_time
 
-    def plot_parameter(self, ax=None, parameter="clouds", **kwargs):
-        ax = get_weather_plot(
-            self, ax=ax, parameter=parameter, date=self._date, **kwargs
+    def plot_parameter(
+        self, ax=None, parameter="clouds", show_uncertainty=False, **kwargs
+    ):
+        bounds = None
+        if show_uncertainty and parameter in self._ensemble_percentiles:
+            lower, _, upper = self._ensemble_percentiles[parameter]
+            bounds = (lower, upper)
+        return get_weather_plot(
+            self,
+            ax=ax,
+            parameter=parameter,
+            date=self._date,
+            ensemble_bounds=bounds,
+            **kwargs,
         )
-        return ax
 
     def plot_ensemble_parameter(
         self,
@@ -134,13 +149,12 @@ class Weather:
         color="grey",
         **kwargs,
     ):
-        ax.plot(
-            self._times_ensemble, self._clouds_ensemble[1], label=label, color=color
-        )
+        lower, median, upper = self.clouds_ensemble
+        ax.plot(self.times, median, label=label, color=color)
         ax.fill_between(
-            self._times_ensemble,
-            self._clouds_ensemble[0],
-            self._clouds_ensemble[2],
+            self.times,
+            lower,
+            upper,
             label=label,
             color=color,
             alpha=0.2,

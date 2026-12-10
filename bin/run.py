@@ -20,11 +20,7 @@ if __name__ == "__main__":
         color="black",
         label="Ensemble median",
         ylim=(0, 100),
-    )
-    astronacht.weather.plot_ensemble_parameter(
-        ax=ax[0],
-        parameter="clouds_ensemble",
-        label="Ensemble",
+        show_uncertainty=True,
     )
     ax[0].set_ylim(0, 100)
     ax[0].legend()
@@ -37,19 +33,30 @@ if __name__ == "__main__":
         label="Dewpoint Magnus",
         show_observation_time=False,
     )
-    astronacht.weather.plot_parameter(ax=ax[1], parameter="temperature")
+    astronacht.weather.plot_parameter(
+        ax=ax[1],
+        parameter="temperature",
+        label="Temperature median",
+        show_uncertainty=True,
+    )
     ax[1].legend()
 
     astronacht.weather.plot_parameter(
         ax=ax[2],
         parameter="relative_humidity",
         ylim=(0, 100),
+        label="Ensemble median",
+        show_uncertainty=True,
     )
     ax[2].set_ylim(0, 100)
+    ax[2].legend()
     astronacht.weather.plot_parameter(
         ax=ax[3],
         parameter="pressure",
+        label="Ensemble median",
+        show_uncertainty=True,
     )
+    ax[3].legend()
     fig.suptitle(f"Last update at {astronacht.weather.ref_time}")
     if len(astronacht.targets.targets) > 0:
         fig2, ax = plt.subplots(1, layout="constrained", figsize=(16, 9))

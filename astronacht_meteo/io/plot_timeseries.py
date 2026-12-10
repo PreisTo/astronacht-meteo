@@ -21,15 +21,31 @@ def get_weather_plot(
     label=None,
     color=None,
     show_observation_time=True,
+    ensemble_bounds=None,
     **kwargs,
 ) -> mpl.axes.Axes:
 
     if ax is None:
         _fig, ax = plt.subplots(1, layout="constrained")
     data = getattr(weather, parameter)
-    ax.plot(weather.times, data, label=label, color=color)
-    if isinstance(data, u.Quantity):
-        data = data.value
+    (line,) = ax.plot(weather.times, data, label=label, color=color)
+    plotted_values = np.asarray(data, dtype=float)
+    if ensemble_bounds is not None:
+        lower, upper = ensemble_bounds
+        lower = lower.to_value(data.unit)
+        upper = upper.to_value(data.unit)
+        ax.fill_between(
+            weather.times,
+            lower,
+            upper,
+            color=line.get_color(),
+            alpha=0.2,
+            label="Ensemble P10–P90",
+        )
+        valid_bounds = np.isfinite(lower) & np.isfinite(upper)
+        plotted_values = np.concatenate(
+            (plotted_values, lower[valid_bounds], upper[valid_bounds])
+        )
     y_min, y_max = ax.get_ylim()
     ylim = kwargs.get("ylim", None)
     if ylim is not None:
@@ -39,16 +55,19 @@ def get_weather_plot(
         y_min = ylim[0]
         y_max = ylim[1]
 
-    if y_min > np.min(data):
-        if np.min(data) < 0:
-            y_min = -np.abs(np.min(data)) * 1.1
+    finite_values = plotted_values[np.isfinite(plotted_values)]
+    data_min = np.min(finite_values, initial=np.inf)
+    data_max = np.max(finite_values, initial=-np.inf)
+    if y_min > data_min:
+        if data_min < 0:
+            y_min = data_min * 1.1
         else:
-            y_min = 0.9 * np.min(data)
-    if y_max < np.max(data):
-        if np.max(data) < 0:
-            y_max = -np.abs(np.max(data)) * 0.9
+            y_min = data_min * 0.9
+    if y_max < data_max:
+        if data_max < 0:
+            y_max = data_max * 0.9
         else:
-            y_max = 1.1 * np.max(data)
+            y_max = data_max * 1.1
 
     ax.set_ylim(y_min, y_max)
 
