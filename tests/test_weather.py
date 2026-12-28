@@ -1,10 +1,11 @@
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+import requests
 
 from astronacht_meteo.weather import Weather
 
@@ -33,11 +34,37 @@ def ensemble():
 
 
 @pytest.fixture
-def weather(ensemble, monkeypatch):
+def tawes():
+    now = datetime.now(UTC)
+    old = now - timedelta(days=1)
+    stations = [
+        {"id": "1", "name": "VALLEY", "altitude": 578.0},
+        {"id": "2", "name": "OUTDATED", "altitude": 600.0},
+        {"id": "3", "name": "WITHOUT DATA", "altitude": 600.0},
+        {"id": "4", "name": "ALM", "altitude": 1566.0},
+        {"id": "5", "name": "TOO FAR", "altitude": 600.0},
+    ]
+    valley = {"TL": 30.0, "TP": 2.0, "RF": 82.0, "PRED": 1019.5, "FF": 1.0}
+    alm = {"TL": -5.0, "TP": -8.0, "RF": 60.0, "PRED": 849.8, "FF": 2.0}
+    data = {
+        "1": {"time": now, **valley},
+        "2": {"time": old, **valley},
+        "4": {"time": now, **alm},
+        "5": {"time": now, **valley},
+    }
+    return SimpleNamespace(
+        get_closest_stations=Mock(return_value=stations),
+        get_current_data=Mock(return_value=data),
+    )
+
+
+@pytest.fixture
+def weather(ensemble, tawes, monkeypatch):
     monkeypatch.setattr(
         "astronacht_meteo.weather.Ensemble", Mock(return_value=ensemble)
     )
-    return Weather(SimpleNamespace(lat=47.0, lon=11.0))
+    monkeypatch.setattr("astronacht_meteo.weather.TAWES", Mock(return_value=tawes))
+    return Weather(SimpleNamespace(lat=47.0, lon=11.0, elevation=600), n_stations=2)
 
 
 @pytest.fixture
@@ -105,3 +132,41 @@ def test_plots_derived_dewpoint_without_a_percentile_band(weather, ax):
 
     assert len(ax.lines) == 1
     assert len(ax.collections) == 0
+
+
+def test_plots_station_measurements_within_the_limits(weather, ax):
+    for parameter in ("dewpoint", "temperature"):
+        weather.plot_parameter(ax=ax, parameter=parameter, show_stations=True)
+
+    values = [c.get_offsets()[0][1] for c in ax.collections]
+    assert values == [2.0, -8.0, 30.0, -5.0]
+    assert ax.get_ylim()[0] <= -8
+    assert ax.get_ylim()[1] >= 30
+    # every station is only once in the legend
+    labels = ax.get_legend_handles_labels()[1]
+    assert [label.split(" (")[0] for label in labels] == ["VALLEY", "ALM"]
+
+
+def test_uses_the_closest_stations_with_recent_data(weather, tawes):
+    tawes.get_closest_stations.assert_called_once_with(11.0, 47.0, 8, altitude=600)
+    assert [s["name"] for s in weather.stations] == ["VALLEY", "ALM"]
+
+
+def test_skips_pressure_not_at_sea_level_and_clouds(weather, ax):
+    weather.plot_parameter(ax=ax, parameter="pressure", show_stations=True)
+    assert len(ax.collections) == 1
+    weather.plot_parameter(ax=ax, parameter="clouds", show_stations=True)
+    assert len(ax.collections) == 1
+
+
+def test_forecast_is_available_if_the_stations_fail(ensemble, tawes, monkeypatch):
+    monkeypatch.setattr(
+        "astronacht_meteo.weather.Ensemble", Mock(return_value=ensemble)
+    )
+    monkeypatch.setattr("astronacht_meteo.weather.TAWES", Mock(return_value=tawes))
+    tawes.get_closest_stations.side_effect = requests.ConnectionError("offline")
+
+    weather = Weather(SimpleNamespace(lat=47.0, lon=11.0, elevation=600))
+
+    assert weather.stations == []
+    assert weather.clouds.value.tolist() == [45.0]

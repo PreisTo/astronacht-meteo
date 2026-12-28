@@ -1,18 +1,34 @@
-from datetime import datetime, timedelta
+import logging
+from datetime import UTC, datetime, timedelta
 
 import astropy.units as u
 import numpy as np
+import requests
 
-from astronacht_meteo.geosphere_api import Ensemble, Nowcast
+from astronacht_meteo.geosphere_api import TAWES, Ensemble, Nowcast
 from astronacht_meteo.io.plot_timeseries import get_weather_plot
 from astronacht_meteo.location import Location
 from astronacht_meteo.utils.formula import magnus_formula
+
+log = logging.getLogger(__name__)
 
 # TODO:method that gets values for an input time
 
 
 class Weather:
-    def __init__(self, location: Location, date=None):
+    # TAWES parameters corresponding to the forecast, there is none for clouds.
+    # The forecast pressure is at sea level, thus compare to the reduced pressure
+    _station_parameters = {
+        "temperature": ("TL", u.Celsius),
+        "dewpoint": ("TP", u.Celsius),
+        "relative_humidity": ("RF", u.percent),
+        "pressure": ("PRED", u.hPa),
+        "wind": ("FF", u.m / u.s),
+    }
+
+    _station_max_age = timedelta(hours=1)
+
+    def __init__(self, location: Location, date=None, n_stations=3):
         self._location = location
         self._ensemble = Ensemble()
         self._get_data_from_ensemble()
@@ -22,6 +38,49 @@ class Weather:
             if self._date.start_time - now < timedelta(hours=3):
                 self._nowcast = Nowcast()
                 self._get_data_from_nowcast()
+
+        self._stations = []
+        if n_stations > 0:
+            try:
+                self._get_data_from_stations(n_stations)
+            except requests.RequestException as e:
+                log.warning(f"Could not get the station measurements: {e}")
+
+    def _get_data_from_stations(self, number):
+        tawes = TAWES()
+        # some stations are outdated, thus also ask for the next closest ones
+        candidates = tawes.get_closest_stations(
+            self._location.lon,
+            self._location.lat,
+            4 * number,
+            altitude=self._location.elevation,
+        )
+        data = tawes.get_current_data(
+            station_ids=[s["id"] for s in candidates],
+            parameters=[name for name, _ in self._station_parameters.values()],
+        )
+        oldest = datetime.now(UTC) - self._station_max_age
+        for station in candidates:
+            measured = data.get(station["id"])
+            if measured is None or measured["time"] < oldest:
+                continue
+            values = {
+                parameter: measured[name] * unit
+                for parameter, (name, unit) in self._station_parameters.items()
+            }
+            # high stations reduce the pressure to about 850 hPa, not to sea level
+            if values["pressure"] < 950 * u.hPa:
+                values["pressure"] = np.nan * u.hPa
+            self._stations.append(
+                {
+                    "name": station["name"],
+                    "altitude": station["altitude"],
+                    "time": measured["time"],
+                    "values": values,
+                }
+            )
+            if len(self._stations) == number:
+                break
 
     def _get_data_from_ensemble(self):
         ensemble_parameters = {
@@ -124,19 +183,41 @@ class Weather:
     def ref_time(self):
         return self._ref_time
 
+    @property
+    def stations(self):
+        """The closest stations with their latest measurements, nearest first."""
+        return self._stations
+
     def plot_parameter(
-        self, ax=None, parameter="clouds", show_uncertainty=False, **kwargs
+        self,
+        ax=None,
+        parameter="clouds",
+        show_uncertainty=False,
+        show_stations=False,
+        **kwargs,
     ):
         bounds = None
         if show_uncertainty and parameter in self._ensemble_percentiles:
             lower, _, upper = self._ensemble_percentiles[parameter]
             bounds = (lower, upper)
+        measurements = None
+        if show_stations and parameter in self._station_parameters:
+            timezone = self._date.timezone if self._date is not None else None
+            measurements = {
+                f"{s['name']} ({s['altitude']:.0f} m, "
+                f"{s['time'].astimezone(timezone):%H:%M})": (
+                    s["time"],
+                    s["values"][parameter],
+                )
+                for s in self._stations
+            }
         return get_weather_plot(
             self,
             ax=ax,
             parameter=parameter,
             date=self._date,
             ensemble_bounds=bounds,
+            measurements=measurements,
             **kwargs,
         )
 

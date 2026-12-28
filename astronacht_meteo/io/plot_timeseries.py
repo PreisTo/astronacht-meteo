@@ -11,6 +11,8 @@ if TYPE_CHECKING:
     from astronacht_meteo.date import Date
     from astronacht_meteo.weather import Weather
 
+STATION_MARKERS = "osD^vPX*"
+
 
 def get_weather_plot(
     weather: "Weather",
@@ -22,6 +24,7 @@ def get_weather_plot(
     color=None,
     show_observation_time=True,
     ensemble_bounds=None,
+    measurements=None,
     **kwargs,
 ) -> mpl.axes.Axes:
 
@@ -46,6 +49,23 @@ def get_weather_plot(
         plotted_values = np.concatenate(
             (plotted_values, lower[valid_bounds], upper[valid_bounds])
         )
+    if measurements:
+        # the marker identifies the station, the color the parameter
+        known_labels = ax.get_legend_handles_labels()[1]
+        for i, (station, (time, value)) in enumerate(measurements.items()):
+            value = value.to_value(data.unit)
+            if not np.isfinite(value):
+                continue
+            ax.scatter(
+                [time],
+                [value],
+                marker=STATION_MARKERS[i % len(STATION_MARKERS)],
+                color=line.get_color(),
+                edgecolors="black",
+                zorder=3,
+                label=None if station in known_labels else station,
+            )
+            plotted_values = np.append(plotted_values, value)
     y_min, y_max = ax.get_ylim()
     ylim = kwargs.get("ylim", None)
     if ylim is not None:

@@ -18,11 +18,15 @@ class Astronacht:
     """
 
     def __init__(
-        self, date=None, location="Technik", targets: Targets | None = None
+        self,
+        date=None,
+        location="Technik",
+        targets: Targets | None = None,
+        n_stations=3,
     ) -> None:
         self._location = self._check_location(location)
         self._date = self._check_date(date)
-        self._weather = Weather(self._location, self._date)
+        self._weather = Weather(self._location, self._date, n_stations)
         self._targets = targets
         if self._targets is not None:
             self._targets.weather = self._weather
@@ -64,6 +68,10 @@ class Astronacht:
         return self._weather
 
     @property
+    def location(self):
+        return self._location
+
+    @property
     def date(self):
         return self._date
 
@@ -82,4 +90,9 @@ class Astronacht:
                 config_dict["targets"], observer=location.observer, date=date
             )
 
-        return cls(date=date, location=location, targets=targets)
+        return cls(
+            date=date,
+            location=location,
+            targets=targets,
+            n_stations=config_dict.get("stations", 3),
+        )
