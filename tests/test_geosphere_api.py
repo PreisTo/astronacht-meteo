@@ -1,9 +1,11 @@
+from datetime import UTC, datetime
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 import requests
 
-from astronacht_meteo.geosphere_api import NWPV2, Ensemble, Nowcast
+from astronacht_meteo.geosphere_api import NWPV2, TAWES, Ensemble, Nowcast
 
 BASE_URL = "https://dataset.api.hub.geosphere.at/v1/timeseries/forecast"
 
@@ -57,3 +59,48 @@ def test_http_errors_are_raised_with_their_cause(monkeypatch):
 
     with pytest.raises(requests.HTTPError, match="503"):
         Nowcast().get_timeseries_data()
+
+
+def test_tawes_closest_active_stations_are_sorted_by_distance():
+    api = TAWES()
+    api._metadata = {
+        "stations": [
+            {"id": "far", "lon": 16.4, "lat": 48.2, "is_active": True},
+            {"id": "near", "lon": 11.4, "lat": 47.3, "is_active": True},
+            {"id": "closed", "lon": 11.3, "lat": 47.2, "is_active": False},
+            {"id": "nearest", "lon": 11.31, "lat": 47.2, "is_active": True},
+        ]
+    }
+    stations = api.get_closest_stations(lon=11.3, lat=47.2, number=2)
+    assert [s["id"] for s in stations] == ["nearest", "near"]
+
+
+def test_tawes_uses_the_latest_measurement_of_each_station(monkeypatch):
+    def feature(station, temperature, wind):
+        parameters = {"TL": {"data": temperature}, "FF": {"data": wind}}
+        return {"properties": {"station": station, "parameters": parameters}}
+
+    api = TAWES()
+    query = Mock(
+        return_value={
+            "timestamps": ["2026-12-27T06:50+00:00", "2026-12-28T12:50+00:00"],
+            "features": [
+                feature("old", [3.2, None], [1.0, None]),
+                feature("empty", [None, None], [None, None]),
+                feature("new", [None, 5.7], [None, None]),
+            ],
+        }
+    )
+    monkeypatch.setattr(api, "_query_dict", query)
+
+    data = api.get_current_data(["new", "old", "empty"], ["TL", "FF"])
+
+    query.assert_called_once_with(
+        {"parameters": "TL,FF", "station_ids": "new,old,empty"}
+    )
+    assert set(data) == {"new", "old"}
+    assert data["old"]["time"] == datetime(2026, 12, 27, 6, 50, tzinfo=UTC)
+    assert data["old"]["TL"] == 3.2
+    assert data["new"]["time"] == datetime(2026, 12, 28, 12, 50, tzinfo=UTC)
+    assert data["new"]["TL"] == 5.7
+    assert np.isnan(data["new"]["FF"])
