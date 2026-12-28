@@ -42,6 +42,14 @@ class TestDate(unittest.TestCase):
         self.assertEqual(date.stop_time.strftime("%H:%M %z"), "04:30 +0200")
         self.assertEqual(date.duration, timedelta(hours=2))
 
+    def test_stop_time_before_start_time_is_on_the_next_day(self):
+        date = Date.from_dict(
+            {"day": "31.12.2026", "start_time": "21:00", "stop_time": "01:00"},
+            self.location,
+        )
+        self.assertEqual(date.stop_time.strftime("%d.%m.%Y %H:%M"), "01.01.2027 01:00")
+        self.assertEqual(date.duration, timedelta(hours=4))
+
     def test_rejects_nonexistent_start_and_ambiguous_stop(self):
         with self.assertRaises(pytz.NonExistentTimeError):
             Date.from_dict(
