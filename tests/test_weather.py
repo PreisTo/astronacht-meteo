@@ -64,7 +64,7 @@ def weather(ensemble, tawes, monkeypatch):
         "astronacht_meteo.weather.Ensemble", Mock(return_value=ensemble)
     )
     monkeypatch.setattr("astronacht_meteo.weather.TAWES", Mock(return_value=tawes))
-    return Weather(SimpleNamespace(lat=47.0, lon=11.0), n_stations=2)
+    return Weather(SimpleNamespace(lat=47.0, lon=11.0, elevation=600), n_stations=2)
 
 
 @pytest.fixture
@@ -147,7 +147,8 @@ def test_plots_station_measurements_within_the_limits(weather, ax):
     assert [label.split(" (")[0] for label in labels] == ["VALLEY", "ALM"]
 
 
-def test_uses_the_closest_stations_with_recent_data(weather):
+def test_uses_the_closest_stations_with_recent_data(weather, tawes):
+    tawes.get_closest_stations.assert_called_once_with(11.0, 47.0, 8, altitude=600)
     assert [s["name"] for s in weather.stations] == ["VALLEY", "ALM"]
 
 
@@ -165,7 +166,7 @@ def test_forecast_is_available_if_the_stations_fail(ensemble, tawes, monkeypatch
     monkeypatch.setattr("astronacht_meteo.weather.TAWES", Mock(return_value=tawes))
     tawes.get_closest_stations.side_effect = requests.ConnectionError("offline")
 
-    weather = Weather(SimpleNamespace(lat=47.0, lon=11.0))
+    weather = Weather(SimpleNamespace(lat=47.0, lon=11.0, elevation=600))
 
     assert weather.stations == []
     assert weather.clouds.value.tolist() == [45.0]

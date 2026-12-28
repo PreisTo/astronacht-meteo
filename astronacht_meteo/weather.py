@@ -50,7 +50,10 @@ class Weather:
         tawes = TAWES()
         # some stations are outdated, thus also ask for the next closest ones
         candidates = tawes.get_closest_stations(
-            self._location.lon, self._location.lat, 4 * number
+            self._location.lon,
+            self._location.lat,
+            4 * number,
+            altitude=self._location.elevation,
         )
         data = tawes.get_current_data(
             station_ids=[s["id"] for s in candidates],

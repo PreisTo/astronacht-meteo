@@ -36,6 +36,10 @@ class Location:
     def lat(self):
         return self._lat
 
+    @property
+    def elevation(self):
+        return self._elevation
+
     @classmethod
     def from_dict(cls, config_dict: dict):
         if "name" in config_dict:

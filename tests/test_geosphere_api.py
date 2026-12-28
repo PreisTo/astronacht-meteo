@@ -75,6 +75,29 @@ def test_tawes_closest_active_stations_are_sorted_by_distance():
     assert [s["id"] for s in stations] == ["nearest", "near"]
 
 
+@pytest.mark.parametrize(
+    ("altitude", "expected"),
+    [
+        (None, ["slope", "summit"]),
+        (2282, ["summit", "slope"]),
+        (0, ["slope", "summit"]),
+    ],
+)
+def test_tawes_closest_stations_consider_the_altitude(altitude, expected):
+    api = TAWES()
+    api._metadata = {
+        "stations": [
+            {"id": i, "lon": lon, "lat": lat, "altitude": h, "is_active": True}
+            for i, lon, lat, h in (
+                ("slope", 11.390, 47.295, 1204.0),
+                ("summit", 11.462, 47.209, 2251.0),
+            )
+        ]
+    }
+    stations = api.get_closest_stations(lon=11.384, lat=47.313, altitude=altitude)
+    assert [s["id"] for s in stations] == expected
+
+
 def test_tawes_uses_the_latest_measurement_of_each_station(monkeypatch):
     def feature(station, temperature, wind):
         parameters = {"TL": {"data": temperature}, "FF": {"data": wind}}
