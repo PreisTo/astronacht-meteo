@@ -24,6 +24,16 @@ class Location:
     def set_weather_conditions(self):
         raise NotImplementedError
 
+    def __str__(self):
+        name = self._name or f"{self._lat:.4f}°N, {self._lon:.4f}°E"
+        if self._elevation is None:
+            return name
+        return f"{name} ({self._elevation:.0f} m)"
+
+    @property
+    def name(self):
+        return self._name
+
     @property
     def observer(self) -> Observer:
         return self._observer

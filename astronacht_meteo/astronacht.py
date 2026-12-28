@@ -68,6 +68,10 @@ class Astronacht:
         return self._weather
 
     @property
+    def location(self):
+        return self._location
+
+    @property
     def date(self):
         return self._date
 
