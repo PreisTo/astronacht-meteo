@@ -84,8 +84,10 @@ class Date:
                 raise TypeError(
                     "The stop_time must be either latest or specified by hh:mm"
                 ) from e
+            # a stop before the start means the observation runs past midnight
+            stop_day = day + timedelta(days=1) if stop_clock < start_clock else day
             stop_time = timezone.localize(
-                datetime.combine(day, stop_clock), is_dst=None
+                datetime.combine(stop_day, stop_clock), is_dst=None
             )
         elif "duration" in config_dict:
             duration = timedelta(minutes=float(config_dict["duration"]))

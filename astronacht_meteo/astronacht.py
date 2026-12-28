@@ -76,6 +76,7 @@ class Astronacht:
         config_dict = load_config(config_file)
         location = Location.from_dict(config_dict["location"])
         date = Date.from_dict(config_dict["date"], location)
+        targets = None
         if "targets" in config_dict:
             targets = Targets.from_dict(
                 config_dict["targets"], observer=location.observer, date=date

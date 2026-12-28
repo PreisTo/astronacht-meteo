@@ -17,6 +17,7 @@ class GeosphereAPI:
 
     host = "https://dataset.api.hub.geosphere.at"
     version = "v1"
+    timeout = (5, 30)  # seconds to connect, seconds to wait for data
 
     def __init__(self):
         self._check_init_parameters()
@@ -29,32 +30,19 @@ class GeosphereAPI:
         assert self.mode is not None
         assert self.resource_id is not None
 
-    def _query(self, query_string) -> dict:
-        res = requests.get(self._url + "?" + query_string)
-        if res.status_code != 200:
-            log.error(res)
-            raise ValueError
-
+    def _get(self, url, params=None) -> dict:
+        res = requests.get(url, params=params, timeout=self.timeout)
+        res.raise_for_status()
         return res.json()
+
+    def _query(self, query_string) -> dict:
+        return self._get(self._url + "?" + query_string)
 
     def _query_dict(self, params: dict) -> dict:
-        res = requests.get(self._url, params=params)
-        if res.status_code != 200:
-            log.error(self._url)
-            log.error(params)
-            log.error(res)
-            raise ValueError
-
-        return res.json()
+        return self._get(self._url, params=params)
 
     def get_metadata(self) -> None:
-        res = requests.get(self._url + "/metadata")
-        if res.status_code != 200:
-            raise ValueError(
-                f"The request failed - got status code {res.status_code}"
-                f" on url {self._url}"
-            )
-        self._metadata = res.json()
+        self._metadata = self._get(self._url + "/metadata")
 
     @property
     def metadata(self) -> dict:

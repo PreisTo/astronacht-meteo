@@ -58,7 +58,7 @@ if __name__ == "__main__":
     )
     ax[3].legend()
     fig.suptitle(f"Last update at {astronacht.weather.ref_time}")
-    if len(astronacht.targets.targets) > 0:
+    if astronacht.targets is not None and len(astronacht.targets.targets) > 0:
         fig2, ax = plt.subplots(1, layout="constrained", figsize=(16, 9))
         ax = astronacht.targets.get_airmass_plot(ax=ax)
         ax.legend()

@@ -43,6 +43,12 @@ Modify the config file in `bin` and run the `run.py` within the `bin/` dir:
 ```
 This will give you a quick weather overview.
 
+## Tests
+```bash
+pip install -e ".[test]"
+pytest
+```
+
 ## Contributing
 
 Contributions are *_very_* welcome!
