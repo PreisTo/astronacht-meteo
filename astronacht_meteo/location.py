@@ -14,7 +14,11 @@ class Location:
         self._name = name
         self._elevation = elevation
         self._observer = Observer(
-            longitude=lon * u.deg, latitude=lat * u.deg, name=self._name, **kwargs
+            longitude=lon * u.deg,
+            latitude=lat * u.deg,
+            elevation=(0 if elevation is None else elevation) * u.m,
+            name=self._name,
+            **kwargs,
         )
 
     def set_weather_conditions(self):
@@ -63,5 +67,7 @@ _known_locations = {
         lon=11.342491131078917, lat=47.26435136748764, name="Technik", elevation=600
     ),
     "reith": Location(lat=47.300188, lon=11.203271, name="Reith", elevation=1140),
-    "hafelekar": Location(lat=47.312657, lon=11.383711, name="Reith", elevation=2282),
+    "hafelekar": Location(
+        lat=47.312657, lon=11.383711, name="Hafelekar", elevation=2282
+    ),
 }
