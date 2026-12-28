@@ -31,12 +31,14 @@ if __name__ == "__main__":
         ax=ax[1],
         parameter="dewpoint",
         label="Dewpoint Magnus",
+        show_stations=True,
         show_observation_time=False,
     )
     astronacht.weather.plot_parameter(
         ax=ax[1],
         parameter="temperature",
         label="Temperature median",
+        show_stations=True,
         show_uncertainty=True,
     )
     ax[1].legend()
@@ -44,6 +46,7 @@ if __name__ == "__main__":
     astronacht.weather.plot_parameter(
         ax=ax[2],
         parameter="relative_humidity",
+        show_stations=True,
         ylim=(0, 100),
         label="Ensemble median",
         show_uncertainty=True,
@@ -53,6 +56,7 @@ if __name__ == "__main__":
     astronacht.weather.plot_parameter(
         ax=ax[3],
         parameter="pressure",
+        show_stations=True,
         label="Ensemble median",
         show_uncertainty=True,
     )

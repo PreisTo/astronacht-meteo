@@ -6,6 +6,7 @@ date:
   start_time: "17:30"
   duration: 150 # min
 
+stations: 3 # number of closest TAWES stations to show, 0 to disable
 
 targets: 
   list: 
