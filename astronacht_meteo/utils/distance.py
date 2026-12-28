@@ -1,8 +1,6 @@
-import numba as nb
 import numpy as np
 
 
-@nb.njit
 def angular_distance_fast_rad(lon1: float, lat1: float, lon2: float, lat2: float):
     """Compute angular distance using the Haversine formula. For angles in rad!
 
