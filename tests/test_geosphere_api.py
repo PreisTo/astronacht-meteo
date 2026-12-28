@@ -1,127 +1,59 @@
-import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
+import pytest
 import requests
 
-from astronacht_meteo.geosphere_api.ensemble import Ensemble
-from astronacht_meteo.geosphere_api.nowcast import Nowcast
-from astronacht_meteo.geosphere_api.nwpv2 import NWPV2
+from astronacht_meteo.geosphere_api import NWPV2, Ensemble, Nowcast
+
+BASE_URL = "https://dataset.api.hub.geosphere.at/v1/timeseries/forecast"
 
 
-class TestEnsemble(unittest.TestCase):
-    def test_timeseries_uses_ensemble_v2_dataset(self):
-        api = Ensemble()
-        response = {
-            "features": [
-                {
-                    "properties": {
-                        "parameters": {
-                            "tcc_p50": {"data": [25.0, 50.0]},
-                        }
-                    }
-                }
-            ],
-            "timestamps": [
-                "2024-01-01T00:00:00+00:00",
-                "2024-01-01T01:00:00+00:00",
-            ],
-            "reference_time": "2024-01-01T00:00:00+00:00",
-        }
+@pytest.mark.parametrize(
+    ("api_class", "resource_id", "parameter"),
+    [
+        (Ensemble, "ensemble-v2-1h-1km", "tcc_p50"),
+        (NWPV2, "nwp-v2-1h-1km", "tcc"),
+        (Nowcast, "nowcast-v1-15min-1km", "td"),
+    ],
+)
+@pytest.mark.parametrize("use_default", [True, False])
+def test_timeseries_request_and_parsing(
+    monkeypatch, api_class, resource_id, parameter, use_default
+):
+    response = Mock()
+    response.json.return_value = {
+        "features": [
+            {"properties": {"parameters": {parameter: {"data": [25.0, 50.0]}}}}
+        ],
+        "timestamps": ["2024-01-01T00:00+00:00", "2024-01-01T01:00+00:00"],
+        "reference_time": "2024-01-01T00:00+00:00",
+    }
+    get = Mock(return_value=response)
+    monkeypatch.setattr(requests, "get", get)
 
-        with patch.object(api, "_query_dict", return_value=response) as query:
-            query_key, data = api.get_timeseries_data(
-                parameters=["tcc_p50"], position="47.0,11.0"
-            )
+    api = api_class()
+    query_key, data = api.get_timeseries_data(
+        parameters=None if use_default else [parameter], position="47.0,11.0"
+    )
 
-        self.assertEqual(
-            api._url,
-            "https://dataset.api.hub.geosphere.at/v1/timeseries/forecast/"
-            "ensemble-v2-1h-1km",
-        )
-        query.assert_called_once_with(
-            {
-                "parameters": ["tcc_p50"],
-                "lat_lon": "47.0,11.0",
-                "forecast_offset": 0,
-            }
-        )
-        self.assertEqual(data["tcc_p50"].tolist(), [25.0, 50.0])
-        self.assertEqual(len(data["times"]), 2)
-        self.assertIn("parameters", query_key)
-
-
-class TestNWPV2(unittest.TestCase):
-    def test_timeseries_uses_nwp_v2_dataset_and_default_parameter(self):
-        api = NWPV2()
-        response = {
-            "features": [
-                {
-                    "properties": {
-                        "parameters": {
-                            "tcc": {"data": [25.0, 50.0]},
-                        }
-                    }
-                }
-            ],
-            "timestamps": [
-                "2024-01-01T00:00:00+00:00",
-                "2024-01-01T01:00:00+00:00",
-            ],
-            "reference_time": "2024-01-01T00:00:00+00:00",
-        }
-
-        with patch.object(api, "_query_dict", return_value=response) as query:
-            _, data = api.get_timeseries_data(position="47.0,11.0")
-
-        self.assertEqual(
-            api._url,
-            "https://dataset.api.hub.geosphere.at/v1/timeseries/forecast/nwp-v2-1h-1km",
-        )
-        query.assert_called_once_with(
-            {
-                "parameters": ["tcc"],
-                "lat_lon": "47.0,11.0",
-                "forecast_offset": 0,
-            }
-        )
-        self.assertEqual(data["tcc"].tolist(), [25.0, 50.0])
+    get.assert_called_once_with(
+        f"{BASE_URL}/{resource_id}",
+        params={
+            "parameters": [parameter],
+            "lat_lon": "47.0,11.0",
+            "forecast_offset": 0,
+        },
+        timeout=api.timeout,
+    )
+    assert data[parameter].tolist() == [25.0, 50.0]
+    assert len(data["times"]) == 2
+    assert "parameters" in query_key
 
 
-class TestNowcast(unittest.TestCase):
-    def test_requests_default_parameter_with_timeout(self):
-        api = Nowcast()
-        response = Mock()
-        response.json.return_value = {
-            "features": [{"properties": {"parameters": {"td": {"data": [1.0, None]}}}}],
-            "timestamps": ["2024-01-01T00:00+00:00", "2024-01-01T00:15+00:00"],
-            "reference_time": "2024-01-01T00:00+00:00",
-        }
+def test_http_errors_are_raised_with_their_cause(monkeypatch):
+    response = requests.Response()
+    response.status_code = 503
+    monkeypatch.setattr(requests, "get", Mock(return_value=response))
 
-        with patch("requests.get", return_value=response) as get:
-            _, data = api.get_timeseries_data(position="47.0,11.0")
-
-        get.assert_called_once_with(
-            "https://dataset.api.hub.geosphere.at/v1/timeseries/forecast/"
-            "nowcast-v1-15min-1km",
-            params={
-                "parameters": ["td"],
-                "lat_lon": "47.0,11.0",
-                "forecast_offset": 0,
-            },
-            timeout=api.timeout,
-        )
-        self.assertEqual(data["td"][0], 1.0)
-        self.assertEqual(len(data["times"]), 2)
-
-    def test_http_errors_are_raised_with_their_cause(self):
-        response = requests.Response()
-        response.status_code = 503
-        with (
-            patch("requests.get", return_value=response),
-            self.assertRaisesRegex(requests.HTTPError, "503"),
-        ):
-            Nowcast().get_timeseries_data()
-
-
-if __name__ == "__main__":
-    unittest.main()
+    with pytest.raises(requests.HTTPError, match="503"):
+        Nowcast().get_timeseries_data()

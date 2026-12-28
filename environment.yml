@@ -7,3 +7,4 @@ dependencies:
   - python=3.14
   - requests
   - astroplan
+  - pytest
